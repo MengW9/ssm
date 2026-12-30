@@ -1,5 +1,7 @@
 package com.meng.www.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -14,27 +16,25 @@ import javax.servlet.http.HttpServletResponse;
  **/
 public class CustomExceptionResolver implements HandlerExceptionResolver {
 
-    public ModelAndView resolveException(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, Object o, Exception e) {
-        //handler就是处理器适配器要执行的处理器(只有methor方法)
+    private static final Logger LOGGER = LoggerFactory.getLogger(CustomExceptionResolver.class);
 
-        //1.解析出异常类型
-        CustomException exception = null;
-        //如果该异常类型是系统自定义的异常，直接去除异常信息，在错误页面展示
-        if(e instanceof CustomException){
+    @Override
+    public ModelAndView resolveException(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, Object o, Exception e) {
+        // 1. 解析异常类型并记录日志，便于排查线上问题
+        CustomException exception;
+        if (e instanceof CustomException) {
             exception = (CustomException) e;
-        }else {
-            //如果该异常类型不是系统自定义的异常，构造一个自定义的异常类型（信息为“未知错误”）
+            LOGGER.warn("业务异常: uri={}, message={}", httpServletRequest.getRequestURI(), exception.getMessage());
+        } else {
+            LOGGER.error("系统未捕获异常: uri={}", httpServletRequest.getRequestURI(), e);
+            // Why: 对非业务异常设置 500 状态码，避免错误页面以 HTTP 200 返回误导监控与客户端
+            httpServletResponse.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             exception = new CustomException("未知错误，请联系管理员");
         }
 
         ModelAndView modelAndView = new ModelAndView();
-
-        //将错误信息传到页面
-        modelAndView.addObject("message",exception.getMessage());
-
-        //指定错误页面
+        modelAndView.addObject("message", exception.getMessage());
         modelAndView.setViewName("error");
-
         return modelAndView;
     }
 }
